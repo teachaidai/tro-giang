@@ -51,10 +51,10 @@ function renderGoogleButton() {
   container.innerHTML = '';
   google.accounts.id.renderButton(container, {
     theme: 'outline',
-    size: 'large',
+    size: 'medium',
     text: 'signin_with',
     shape: 'pill',
-    width: 280
+    width: 260
   });
 }
 
