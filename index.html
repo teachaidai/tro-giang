@@ -1,1 +1,110 @@
-Hello
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trợ Giảng Tiếng Anh AI</title>
+
+  <!-- PWA & iOS Meta -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#1a73e8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Trợ Giảng AI" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+
+  <link rel="stylesheet" href="./style.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Trợ Giảng Tiếng Anh AI</h1>
+      <p>Soạn bài nhanh • Xuất thẳng ra Google Docs</p>
+    </div>
+
+    <!-- Màn hình Đăng nhập -->
+    <div id="loginSection" class="card login-box">
+      <p id="loginPromptText">Đăng nhập bằng Gmail giáo viên đã được cấp quyền để bắt đầu.</p>
+      <div id="googleBtnContainer"></div>
+      <div id="loginError" class="error-msg hidden"></div>
+    </div>
+
+    <!-- Màn hình Làm việc chính -->
+    <div id="appSection" class="hidden">
+      <div class="user-bar">
+        <div>
+          <strong id="userName">Giáo viên</strong><br />
+          <small id="userEmail"></small>
+        </div>
+        <button id="logoutBtn" class="btn-logout" type="button">Đăng xuất</button>
+      </div>
+
+      <div class="card">
+        <form id="generateForm">
+          <div class="form-group">
+            <label for="featureSelect">1. Chọn tính năng</label>
+            <select id="featureSelect" required>
+              <option value="lesson_plan">Soạn Giáo án (Lesson Plan)</option>
+              <option value="test_generator">Tạo Đề kiểm tra (Test Generator)</option>
+              <option value="student_comments">Nhận xét học sinh (Student Comments)</option>
+              <option value="classroom_activities">Hoạt động / Trò chơi lớp học</option>
+              <option value="worksheet_generator">Phiếu bài tập (Worksheet)</option>
+            </select>
+          </div>
+
+          <div id="studentPrivacyNotice" class="notice-box hidden">
+            <strong>Lưu ý bảo mật học sinh:</strong> Chỉ nhập mã số hoặc tên ngắn (VD: <em>HS01 - An</em>), không nhập họ tên đầy đủ. Gom 15–20 em vào 1 lần gửi.
+          </div>
+
+          <div class="form-group">
+            <label for="gradeSelect">2. Khối lớp (tùy chọn)</label>
+            <select id="gradeSelect">
+              <option value="">-- Không chọn từ kho --</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="topicSelect">3. Chủ đề / Unit (tùy chọn)</label>
+            <select id="topicSelect">
+              <option value="">-- Chọn khối lớp trước --</option>
+            </select>
+            <div id="vocabPreview" class="vocab-preview hidden"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="userInput">4. Yêu cầu chi tiết</label>
+            <textarea
+              id="userInput"
+              rows="5"
+              required
+              placeholder="VD: Soạn giáo án Unit 1 tiết 1 (35 phút), lớp sôi nổi, có trò chơi khởi động..."
+            ></textarea>
+          </div>
+
+          <button id="submitBtn" class="btn-primary" type="submit">
+            Tạo Google Docs bằng AI
+          </button>
+
+          <div id="statusMsg" class="status-msg hidden">
+            Đang tạo tài liệu bằng AI (chờ 5–10 giây)...
+          </div>
+          <div id="formError" class="error-msg hidden"></div>
+        </form>
+      </div>
+
+      <!-- Kết quả trả về link Google Docs -->
+      <div id="resultBox" class="result-card hidden">
+        <h3>Đã tạo xong Google Docs!</h3>
+        <div id="resultMeta" class="result-meta"></div>
+        <a id="openDocLink" class="btn-docs" href="#" target="_blank" rel="noopener noreferrer">
+          Mở Google Docs vừa tạo
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script src="./code.js"></script>
+</body>
+</html>
