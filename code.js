@@ -458,6 +458,21 @@ async function handleGenerateSubmit(event) {
     return;
   }
 
+  const isComment = currentFeature === 'student_comments';
+  const grade = document.getElementById('gradeSelect').value;
+  const topic = document.getElementById('topicSelect').value;
+  const lessonInfo = document.getElementById('lessonInfoInput').value.trim();
+  const userInput = document.getElementById('userInput').value.trim();
+
+  if (isComment && !userInput) {
+    showFormError('Vui lòng nhập danh sách mã học sinh cần nhận xét.');
+    return;
+  }
+  if (!isComment && !topic && !lessonInfo && !userInput) {
+    showFormError('Vui lòng chọn Chủ đề hoặc nhập thông tin bài dạy / yêu cầu.');
+    return;
+  }
+
   const submitBtn = document.getElementById('submitBtn');
   submitBtn.disabled = true;
   showEl('statusMsg');
@@ -467,9 +482,10 @@ async function handleGenerateSubmit(event) {
       id_token: idToken,
       action: 'generate',
       feature: currentFeature,
-      grade: currentFeature === 'student_comments' ? '' : document.getElementById('gradeSelect').value,
-      topic: currentFeature === 'student_comments' ? '' : document.getElementById('topicSelect').value,
-      user_input: document.getElementById('userInput').value.trim()
+      grade: isComment ? '' : grade,
+      topic: isComment ? '' : topic,
+      lesson_info: isComment ? '' : lessonInfo,
+      user_input: userInput
     });
 
     if (!res.ok) {
