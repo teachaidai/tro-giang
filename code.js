@@ -162,7 +162,7 @@ function bindUIEvents() {
     hideEl('resultBox');
     showEl('loginSection');
     document.getElementById('loginPromptText').textContent =
-      'Đăng nhập bằng Gmail giáo viên đã được cấp quyền để bắt đầu.';
+      'Đăng nhập bằng Gmail đã được cấp quyền.';
   });
 
   // Submit form tạo Docs
