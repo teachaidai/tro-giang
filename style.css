@@ -544,3 +544,27 @@ textarea:focus {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Xếp 6 nút lọc thành lưới 3 cột x 2 hàng đều tăm tắp, không bị cắt mép phải */
+#historyFilterPills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  overflow-x: visible;
+  padding-bottom: 0;
+  margin-bottom: 12px;
+}
+
+#historyFilterPills .feature-pill {
+  white-space: nowrap;
+  padding: 7px 4px;
+  font-size: 12.5px;
+}
+
+/* Ẩn luôn thanh cuộn xám cho dãy thẻ Mẫu nhanh ở Tab 1 */
+.chips-scroll {
+  scrollbar-width: none;
+}
+.chips-scroll::-webkit-scrollbar {
+  display: none;
+}
