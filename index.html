@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trợ Giảng Tiếng Anh AI</title>
 
-  <!-- PWA & iOS Meta -->
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#1a73e8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -19,89 +18,166 @@
 </head>
 <body>
   <div class="container">
-    <div class="header">
-      <h1>Trợ Giảng Tiếng Anh AI</h1>
-      <p>Soạn bài nhanh • Xuất thẳng ra Google Docs</p>
+
+    <!-- MÀN HÌNH ĐĂNG NHẬP (CĂN GIỮA MÀN HÌNH) -->
+    <div id="loginSection" class="login-screen">
+      <div class="login-header">
+        <img src="./icon-192.png" alt="Logo Trợ Giảng AI" class="login-logo" />
+        <h1>Trợ Giảng Tiếng Anh AI</h1>
+        <p>Soạn bài nhanh • Xuất thẳng ra Google Docs</p>
+      </div>
+
+      <div class="card login-box">
+        <p id="loginPromptText">Đăng nhập bằng Gmail giáo viên đã được cấp quyền để bắt đầu.</p>
+        <div id="googleBtnContainer"></div>
+        <div id="loginError" class="error-msg hidden"></div>
+      </div>
     </div>
 
-    <!-- Màn hình Đăng nhập -->
-    <div id="loginSection" class="card login-box">
-      <p id="loginPromptText">Đăng nhập bằng Gmail giáo viên đã được cấp quyền để bắt đầu.</p>
-      <div id="googleBtnContainer"></div>
-      <div id="loginError" class="error-msg hidden"></div>
-    </div>
-
-    <!-- Màn hình Làm việc chính -->
+    <!-- MÀN HÌNH LÀM VIỆC CHÍNH (CHỈ HIỆN SAU KHI ĐĂNG NHẬP) -->
     <div id="appSection" class="hidden">
-      <div class="user-bar">
-        <div>
-          <strong id="userName">Giáo viên</strong><br />
-          <small id="userEmail"></small>
+
+      <!-- Thanh tiêu đề có logo nhỏ bên trái -->
+      <div class="topbar">
+        <div class="topbar-brand">
+          <img src="./icon-192.png" alt="Logo" class="topbar-logo" />
+          <div class="topbar-text">
+            <div class="topbar-title">Trợ Giảng Tiếng Anh AI</div>
+            <div class="topbar-user"><span id="userName">Giáo viên</span> • <span id="userEmail"></span></div>
+          </div>
         </div>
         <button id="logoutBtn" class="btn-logout" type="button">Đăng xuất</button>
       </div>
 
-      <div class="card">
-        <form id="generateForm">
-          <div class="form-group">
-            <label for="featureSelect">1. Chọn tính năng</label>
-            <select id="featureSelect" required>
-              <option value="lesson_plan">Soạn Giáo án (Lesson Plan)</option>
-              <option value="test_generator">Tạo Đề kiểm tra (Test Generator)</option>
-              <option value="student_comments">Nhận xét học sinh (Student Comments)</option>
-              <option value="classroom_activities">Hoạt động / Trò chơi lớp học</option>
-              <option value="worksheet_generator">Phiếu bài tập (Worksheet)</option>
-            </select>
-          </div>
-
-          <div id="studentPrivacyNotice" class="notice-box hidden">
-            <strong>Lưu ý bảo mật học sinh:</strong> Chỉ nhập mã số hoặc tên ngắn (VD: <em>HS01 - An</em>), không nhập họ tên đầy đủ. Gom 15–20 em vào 1 lần gửi.
-          </div>
-
-          <div class="form-group">
-            <label for="gradeSelect">2. Khối lớp (tùy chọn)</label>
-            <select id="gradeSelect">
-              <option value="">-- Không chọn từ kho --</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="topicSelect">3. Chủ đề / Unit (tùy chọn)</label>
-            <select id="topicSelect">
-              <option value="">-- Chọn khối lớp trước --</option>
-            </select>
-            <div id="vocabPreview" class="vocab-preview hidden"></div>
-          </div>
-
-          <div class="form-group">
-            <label for="userInput">4. Yêu cầu chi tiết</label>
-            <textarea
-              id="userInput"
-              rows="5"
-              required
-              placeholder="VD: Soạn giáo án Unit 1 tiết 1 (35 phút), lớp sôi nổi, có trò chơi khởi động..."
-            ></textarea>
-          </div>
-
-          <button id="submitBtn" class="btn-primary" type="submit">
-            Tạo Google Docs bằng AI
-          </button>
-
-          <div id="statusMsg" class="status-msg hidden">
-            Đang tạo tài liệu bằng AI (chờ 5–10 giây)...
-          </div>
-          <div id="formError" class="error-msg hidden"></div>
-        </form>
+      <!-- 2 Tab chính -->
+      <div class="main-tabs">
+        <button id="tabBtnCompose" class="tab-btn active" type="button">Soạn bài AI</button>
+        <button id="tabBtnHistory" class="tab-btn" type="button">
+          Tài liệu đã soạn (<span id="historyCountBadge">0</span>)
+        </button>
       </div>
 
-      <!-- Kết quả trả về link Google Docs -->
-      <div id="resultBox" class="result-card hidden">
-        <h3>Đã tạo xong Google Docs!</h3>
-        <div id="resultMeta" class="result-meta"></div>
-        <a id="openDocLink" class="btn-docs" href="#" target="_blank" rel="noopener noreferrer">
-          Mở Google Docs vừa tạo
-        </a>
+      <!-- TAB 1: SOẠN BÀI AI -->
+      <div id="tabCompose">
+        <div class="card">
+          <form id="generateForm">
+            <div class="form-group">
+              <label>1. Chọn tính năng</label>
+              <div id="featurePills" class="feature-grid">
+                <button type="button" class="feature-pill active" data-feature="lesson_plan">Giáo án</button>
+                <button type="button" class="feature-pill" data-feature="test_generator">Đề kiểm tra</button>
+                <button type="button" class="feature-pill" data-feature="student_comments">Nhận xét HS</button>
+                <button type="button" class="feature-pill" data-feature="classroom_activities">Trò chơi</button>
+                <button type="button" class="feature-pill" data-feature="worksheet_generator">Phiếu bài tập</button>
+              </div>
+            </div>
+
+            <!-- Khung nhắc bảo mật khi chọn Nhận xét HS -->
+            <div id="studentPrivacyNotice" class="notice-box hidden">
+              <strong>Lưu ý bảo mật học sinh:</strong> Chỉ nhập mã số hoặc tên ngắn (VD: <em>HS01 - An</em>), không nhập họ tên đầy đủ. Gom 15–20 em vào 1 lần gửi.
+            </div>
+
+            <!-- Chọn Khối lớp / Chủ đề (tự ẩn khi chọn Nhận xét HS) -->
+            <div id="vocabSection">
+              <div class="form-group">
+                <label for="gradeSelect">2. Khối lớp (tùy chọn)</label>
+                <select id="gradeSelect">
+                  <option value="">-- Không chọn từ kho --</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="topicSelect">3. Chủ đề / Unit (tùy chọn)</label>
+                <select id="topicSelect">
+                  <option value="">-- Chọn khối lớp trước --</option>
+                </select>
+                <div id="vocabPreview" class="vocab-preview hidden"></div>
+              </div>
+            </div>
+
+            <!-- Kho mẫu nhanh của riêng giáo viên -->
+            <div class="form-group">
+              <div class="tpl-header">
+                <label for="userInput">Yêu cầu chi tiết</label>
+                <div class="tpl-tools">
+                  <button id="openSaveTplBtn" class="btn-tiny" type="button">+ Lưu mẫu</button>
+                  <button id="toggleManageTplBtn" class="btn-tiny" type="button">Quản lý mẫu</button>
+                </div>
+              </div>
+
+              <div id="templatesChips" class="chips-scroll"></div>
+
+              <!-- Khung thêm/sửa mẫu nhanh -->
+              <div id="tplEditorBox" class="tpl-panel hidden">
+                <div id="tplEditorTitle" class="tpl-panel-title">Lưu thành mẫu nhanh mới</div>
+                <input id="tplLabelInput" type="text" placeholder="Tên mẫu ngắn (VD: Tiết 35p lớp 3)" />
+                <textarea id="tplContentInput" rows="3" placeholder="Nội dung câu lệnh mẫu..."></textarea>
+                <div class="tpl-panel-actions">
+                  <button id="saveTplConfirmBtn" class="btn-sm-save" type="button">Lưu mẫu</button>
+                  <button id="cancelTplEditBtn" class="btn-sm-cancel" type="button">Hủy</button>
+                </div>
+              </div>
+
+              <!-- Khung quản lý (Sửa/Xóa) mẫu -->
+              <div id="tplManageBox" class="tpl-panel hidden">
+                <div class="tpl-panel-title">Mẫu nhanh của mục này</div>
+                <div id="tplManageList"></div>
+                <div class="tpl-sheet-tip">Mẹo: Bạn cũng có thể sửa hàng loạt tại tab <strong>MAU_NHANH</strong> trong Sheet nhật ký của mình.</div>
+              </div>
+
+              <textarea
+                id="userInput"
+                rows="5"
+                required
+                placeholder="Chọn 1 mẫu nhanh ở trên hoặc tự gõ yêu cầu..."
+              ></textarea>
+            </div>
+
+            <button id="submitBtn" class="btn-primary" type="submit">
+              Tạo Google Docs bằng AI
+            </button>
+
+            <div id="statusMsg" class="status-msg hidden">
+              Đang tạo tài liệu bằng AI (chờ 5–10 giây)...
+            </div>
+            <div id="formError" class="error-msg hidden"></div>
+          </form>
+        </div>
+
+        <div id="resultBox" class="result-card hidden">
+          <h3>Đã tạo xong Google Docs!</h3>
+          <div id="resultMeta" class="result-meta"></div>
+          <a id="openDocLink" class="btn-docs" href="#" target="_blank" rel="noopener noreferrer">
+            Mở Google Docs vừa tạo
+          </a>
+        </div>
       </div>
+
+      <!-- TAB 2: TÀI LIỆU ĐÃ SOẠN -->
+      <div id="tabHistory" class="hidden">
+        <div class="card">
+          <div class="history-header">
+            <h2>Tài liệu của bạn</h2>
+            <button id="refreshHistoryBtn" class="btn-tiny" type="button">Tải lại</button>
+          </div>
+
+          <div class="history-search">
+            <input id="historySearchInput" type="search" placeholder="Tìm nhanh theo tên bài..." />
+          </div>
+
+          <div id="historyFilterPills" class="chips-scroll">
+            <button type="button" class="feature-pill active" data-filter="">Tất cả</button>
+            <button type="button" class="feature-pill" data-filter="Lesson Plan">Giáo án</button>
+            <button type="button" class="feature-pill" data-filter="Test">Đề KT</button>
+            <button type="button" class="feature-pill" data-filter="Student Comments">Nhận xét HS</button>
+            <button type="button" class="feature-pill" data-filter="Activities">Trò chơi</button>
+            <button type="button" class="feature-pill" data-filter="Worksheet">Phiếu BT</button>
+          </div>
+
+          <div id="historyList"></div>
+        </div>
+      </div>
+
     </div>
   </div>
 
