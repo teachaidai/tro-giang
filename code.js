@@ -5,15 +5,19 @@ const CLIENT_ID = '1006383027526-6sro5ug8mi840bgd072v54vaof5dmkl3.apps.googleuse
 
 const TOKEN_KEY = 'ai_teacher_id_token';
 let vocabularyList = [];
+let templatesList = [];
+let historyList = [];
 
-// Đăng ký Service Worker cho PWA
+let currentFeature = 'lesson_plan';
+let currentHistoryFilter = '';
+let editingTplRow = null;
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('./sw.js').catch(function () {});
   });
 }
 
-// Khởi tạo ứng dụng khi tải trang
 window.addEventListener('load', function () {
   bindUIEvents();
   initGoogleSignIn();
@@ -78,11 +82,16 @@ async function verifyAndLoadApp(idToken) {
       return;
     }
 
-    // Thành công -> Hiện giao diện chính
     document.getElementById('userName').textContent = res.user.name || 'Giáo viên';
     document.getElementById('userEmail').textContent = res.user.email || '';
+
     vocabularyList = Array.isArray(res.vocabulary) ? res.vocabulary : [];
+    templatesList = Array.isArray(res.templates) ? res.templates : [];
+    historyList = Array.isArray(res.history) ? res.history : [];
+
     populateGradeSelect();
+    updateFeatureUI();
+    renderHistoryList();
 
     hideEl('loginSection');
     showEl('appSection');
@@ -92,23 +101,56 @@ async function verifyAndLoadApp(idToken) {
 }
 
 function bindUIEvents() {
-  // Đổi tính năng -> hiện cảnh báo bảo mật nếu là Student Comments
-  const featureSelect = document.getElementById('featureSelect');
-  featureSelect.addEventListener('change', function () {
-    const isComment = featureSelect.value === 'student_comments';
-    document.getElementById('studentPrivacyNotice').classList.toggle('hidden', !isComment);
-
-    const input = document.getElementById('userInput');
-    if (isComment) {
-      input.placeholder = 'VD:\nHS01 - An: chăm phát biểu, nhớ từ tốt\nHS02 - Bình: cần luyện thêm phát âm...';
-    } else {
-      input.placeholder = 'VD: Soạn giáo án Unit 1 tiết 1 (35 phút), lớp sôi nổi, có trò chơi khởi động...';
-    }
+  // Chuyển 2 Tab chính
+  document.getElementById('tabBtnCompose').addEventListener('click', function () {
+    switchMainTab('compose');
+  });
+  document.getElementById('tabBtnHistory').addEventListener('click', function () {
+    switchMainTab('history');
   });
 
-  // Đổi khối lớp -> lọc danh sách chủ đề từ VOCABULARY
+  // Chọn 5 tính năng
+  document.querySelectorAll('#featurePills .feature-pill').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      currentFeature = btn.getAttribute('data-feature');
+      document.querySelectorAll('#featurePills .feature-pill').forEach(function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      hideEl('tplEditorBox');
+      hideEl('tplManageBox');
+      updateFeatureUI();
+    });
+  });
+
+  // Lọc kho tài liệu
+  document.querySelectorAll('#historyFilterPills .feature-pill').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      currentHistoryFilter = btn.getAttribute('data-filter');
+      document.querySelectorAll('#historyFilterPills .feature-pill').forEach(function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      renderHistoryList();
+    });
+  });
+
+  document.getElementById('historySearchInput').addEventListener('input', renderHistoryList);
+  document.getElementById('refreshHistoryBtn').addEventListener('click', refreshHistory);
+
+  // Từ vựng
   document.getElementById('gradeSelect').addEventListener('change', populateTopicSelect);
   document.getElementById('topicSelect').addEventListener('change', updateVocabPreview);
+
+  // Quản lý mẫu nhanh của giáo viên
+  document.getElementById('openSaveTplBtn').addEventListener('click', openNewTemplateEditor);
+  document.getElementById('toggleManageTplBtn').addEventListener('click', function () {
+    hideEl('tplEditorBox');
+    document.getElementById('tplManageBox').classList.toggle('hidden');
+    renderManageTemplates();
+  });
+  document.getElementById('cancelTplEditBtn').addEventListener('click', function () {
+    hideEl('tplEditorBox');
+  });
+  document.getElementById('saveTplConfirmBtn').addEventListener('click', handleSaveTemplate);
 
   // Đăng xuất
   document.getElementById('logoutBtn').addEventListener('click', function () {
@@ -123,10 +165,221 @@ function bindUIEvents() {
       'Đăng nhập bằng Gmail giáo viên đã được cấp quyền để bắt đầu.';
   });
 
-  // Gửi yêu cầu tạo Google Docs
+  // Submit form tạo Docs
   document.getElementById('generateForm').addEventListener('submit', handleGenerateSubmit);
 }
 
+function switchMainTab(tabName) {
+  const isCompose = tabName === 'compose';
+  document.getElementById('tabBtnCompose').classList.toggle('active', isCompose);
+  document.getElementById('tabBtnHistory').classList.toggle('active', !isCompose);
+  document.getElementById('tabCompose').classList.toggle('hidden', !isCompose);
+  document.getElementById('tabHistory').classList.toggle('hidden', isCompose);
+}
+
+function updateFeatureUI() {
+  const isComment = currentFeature === 'student_comments';
+  document.getElementById('studentPrivacyNotice').classList.toggle('hidden', !isComment);
+  document.getElementById('vocabSection').classList.toggle('hidden', isComment);
+
+  const input = document.getElementById('userInput');
+  if (isComment) {
+    input.placeholder = 'Chọn mẫu ở trên hoặc nhập mã số HS:\nHS01 - An: nhớ từ tốt, phát âm rõ\nHS02 - Bình: cần luyện thêm viết câu...';
+  } else {
+    input.placeholder = 'Chọn 1 mẫu nhanh ở trên hoặc tự gõ yêu cầu chi tiết...';
+  }
+
+  renderTemplatesChips();
+  renderManageTemplates();
+}
+
+// ==========================================
+// MẪU NHANH CỦA GIÁO VIÊN
+// ==========================================
+function renderTemplatesChips() {
+  const container = document.getElementById('templatesChips');
+  const items = templatesList.filter(function (t) { return t.feature === currentFeature; });
+
+  container.innerHTML = '';
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'tpl-empty-hint';
+    empty.textContent = 'Chưa có mẫu riêng cho mục này. Bấm "+ Lưu mẫu" để tự tạo!';
+    container.appendChild(empty);
+    return;
+  }
+
+  items.forEach(function (tpl) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tpl-chip';
+    btn.textContent = tpl.label;
+    btn.addEventListener('click', function () {
+      const input = document.getElementById('userInput');
+      input.value = tpl.content;
+      input.focus();
+    });
+    container.appendChild(btn);
+  });
+}
+
+function openNewTemplateEditor() {
+  editingTplRow = null;
+  hideEl('tplManageBox');
+  document.getElementById('tplEditorTitle').textContent = 'Lưu thành mẫu nhanh mới';
+  document.getElementById('tplLabelInput').value = '';
+  document.getElementById('tplContentInput').value = document.getElementById('userInput').value.trim();
+  showEl('tplEditorBox');
+}
+
+function renderManageTemplates() {
+  const container = document.getElementById('tplManageList');
+  const items = templatesList.filter(function (t) { return t.feature === currentFeature; });
+
+  container.innerHTML = '';
+  if (items.length === 0) {
+    container.innerHTML = '<div class="tpl-empty-hint">Chưa có mẫu nào trong mục này.</div>';
+    return;
+  }
+
+  items.forEach(function (tpl) {
+    const box = document.createElement('div');
+    box.className = 'tpl-manage-item';
+
+    const title = document.createElement('strong');
+    title.textContent = tpl.label;
+
+    const preview = document.createElement('p');
+    preview.textContent = tpl.content.length > 90 ? tpl.content.substring(0, 90) + '...' : tpl.content;
+
+    const acts = document.createElement('div');
+    acts.className = 'tpl-panel-actions';
+
+    const editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'btn-tiny';
+    editBtn.textContent = 'Sửa';
+    editBtn.addEventListener('click', function () {
+      editingTplRow = tpl.row;
+      hideEl('tplManageBox');
+      document.getElementById('tplEditorTitle').textContent = 'Chỉnh sửa mẫu nhanh';
+      document.getElementById('tplLabelInput').value = tpl.label;
+      document.getElementById('tplContentInput').value = tpl.content;
+      showEl('tplEditorBox');
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn-del-sm';
+    delBtn.style.padding = '4px 8px';
+    delBtn.style.fontSize = '12px';
+    delBtn.textContent = 'Xóa';
+    delBtn.addEventListener('click', function () {
+      handleDeleteTemplate(tpl, delBtn);
+    });
+
+    acts.appendChild(editBtn);
+    acts.appendChild(delBtn);
+    box.appendChild(title);
+    box.appendChild(preview);
+    box.appendChild(acts);
+    container.appendChild(box);
+  });
+}
+
+async function handleSaveTemplate() {
+  const label = document.getElementById('tplLabelInput').value.trim();
+  const content = document.getElementById('tplContentInput').value.trim();
+  if (!label || !content) {
+    alert('Vui lòng nhập đủ Tên mẫu ngắn và Nội dung mẫu.');
+    return;
+  }
+
+  const idToken = localStorage.getItem(TOKEN_KEY);
+  if (!idToken) {
+    handleAuthError({ error_code: 'TOKEN_EXPIRED', message: 'Phiên đăng nhập đã hết hạn.' });
+    return;
+  }
+
+  const btn = document.getElementById('saveTplConfirmBtn');
+  btn.disabled = true;
+  btn.textContent = 'Đang lưu...';
+
+  try {
+    const res = await postToGAS({
+      id_token: idToken,
+      action: 'save_template',
+      row: editingTplRow,
+      feature: currentFeature,
+      label: label,
+      content: content
+    });
+
+    if (!res.ok) {
+      if (res.error_code === 'TOKEN_EXPIRED' || res.error_code === 'UNAUTHORIZED') {
+        handleAuthError(res);
+      } else {
+        alert(res.message || 'Không lưu được mẫu.');
+      }
+      return;
+    }
+
+    templatesList = Array.isArray(res.templates) ? res.templates : [];
+    renderTemplatesChips();
+    renderManageTemplates();
+    hideEl('tplEditorBox');
+  } catch (err) {
+    alert('Lỗi kết nối: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Lưu mẫu';
+  }
+}
+
+async function handleDeleteTemplate(tpl, btn) {
+  if (!confirm('Xóa mẫu "' + tpl.label + '" khỏi danh sách của bạn?')) return;
+
+  const idToken = localStorage.getItem(TOKEN_KEY);
+  if (!idToken) {
+    handleAuthError({ error_code: 'TOKEN_EXPIRED', message: 'Phiên đăng nhập đã hết hạn.' });
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Đang xóa...';
+
+  try {
+    const res = await postToGAS({
+      id_token: idToken,
+      action: 'delete_template',
+      row: tpl.row,
+      label: tpl.label
+    });
+
+    if (!res.ok) {
+      if (res.error_code === 'TOKEN_EXPIRED' || res.error_code === 'UNAUTHORIZED') {
+        handleAuthError(res);
+      } else {
+        alert(res.message || 'Không xóa được mẫu.');
+        btn.disabled = false;
+        btn.textContent = 'Xóa';
+      }
+      return;
+    }
+
+    templatesList = Array.isArray(res.templates) ? res.templates : [];
+    renderTemplatesChips();
+    renderManageTemplates();
+  } catch (err) {
+    alert('Lỗi kết nối: ' + err.message);
+    btn.disabled = false;
+    btn.textContent = 'Xóa';
+  }
+}
+
+// ==========================================
+// TỪ VỰNG & TẠO GOOGLE DOCS
+// ==========================================
 function populateGradeSelect() {
   const gradeSelect = document.getElementById('gradeSelect');
   gradeSelect.innerHTML = '<option value="">-- Không chọn từ kho --</option>';
@@ -213,9 +466,9 @@ async function handleGenerateSubmit(event) {
     const res = await postToGAS({
       id_token: idToken,
       action: 'generate',
-      feature: document.getElementById('featureSelect').value,
-      grade: document.getElementById('gradeSelect').value,
-      topic: document.getElementById('topicSelect').value,
+      feature: currentFeature,
+      grade: currentFeature === 'student_comments' ? '' : document.getElementById('gradeSelect').value,
+      topic: currentFeature === 'student_comments' ? '' : document.getElementById('topicSelect').value,
       user_input: document.getElementById('userInput').value.trim()
     });
 
@@ -228,11 +481,15 @@ async function handleGenerateSubmit(event) {
       return;
     }
 
-    // Hiển thị nút mở Google Docs vừa tạo
     document.getElementById('resultMeta').textContent =
       res.title + ' (Model: ' + res.model + ')';
     document.getElementById('openDocLink').href = res.doc_url;
     showEl('resultBox');
+
+    if (Array.isArray(res.history)) {
+      historyList = res.history;
+      renderHistoryList();
+    }
   } catch (err) {
     showFormError('Lỗi kết nối mạng hoặc hết thời gian chờ: ' + err.message);
   } finally {
@@ -241,7 +498,177 @@ async function handleGenerateSubmit(event) {
   }
 }
 
-// Bắt buộc dùng text/plain;charset=utf-8 để tránh lỗi CORS với Apps Script
+// ==========================================
+// TAB 2: KHO TÀI LIỆU ĐÃ SOẠN
+// ==========================================
+function renderHistoryList() {
+  document.getElementById('historyCountBadge').textContent = historyList.length;
+
+  const container = document.getElementById('historyList');
+  const keyword = document.getElementById('historySearchInput').value.trim().toLowerCase();
+
+  const filtered = historyList.filter(function (item) {
+    const matchType = !currentHistoryFilter || item.feature === currentHistoryFilter;
+    const matchText = !keyword || (item.title && item.title.toLowerCase().indexOf(keyword) !== -1);
+    return matchType && matchText;
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = '<div class="history-empty">Không có tài liệu phù hợp.</div>';
+    return;
+  }
+
+  container.innerHTML = '';
+  filtered.forEach(function (item) {
+    const card = document.createElement('div');
+    card.className = 'history-item';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'history-title';
+    titleEl.textContent = item.title || '(Không tiêu đề)';
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'history-meta';
+    metaEl.textContent = item.timestamp + (item.model ? ' • ' + item.model : '');
+
+    const actions = document.createElement('div');
+    actions.className = 'history-actions';
+
+    const openBtn = document.createElement('a');
+    openBtn.className = 'btn-open-sm';
+    openBtn.href = item.doc_url;
+    openBtn.target = '_blank';
+    openBtn.rel = 'noopener noreferrer';
+    openBtn.textContent = 'Mở Docs';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'btn-copy-sm';
+    copyBtn.type = 'button';
+    copyBtn.textContent = 'Copy link';
+    copyBtn.addEventListener('click', function () {
+      copyTextSafe(item.doc_url, copyBtn);
+    });
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn-del-sm';
+    delBtn.type = 'button';
+    delBtn.textContent = 'Xóa';
+    delBtn.addEventListener('click', function () {
+      handleDeleteDoc(item.doc_url, delBtn);
+    });
+
+    actions.appendChild(openBtn);
+    actions.appendChild(copyBtn);
+    actions.appendChild(delBtn);
+    card.appendChild(titleEl);
+    card.appendChild(metaEl);
+    card.appendChild(actions);
+    container.appendChild(card);
+  });
+}
+
+function copyTextSafe(text, btn) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () {
+      showCopiedFeedback(btn);
+    }).catch(function () {
+      fallbackCopy(text, btn);
+    });
+  } else {
+    fallbackCopy(text, btn);
+  }
+}
+
+function fallbackCopy(text, btn) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    showCopiedFeedback(btn);
+  } catch (_) {}
+  document.body.removeChild(ta);
+}
+
+function showCopiedFeedback(btn) {
+  const old = btn.textContent;
+  btn.textContent = 'Đã copy!';
+  setTimeout(function () {
+    btn.textContent = old;
+  }, 1500);
+}
+
+async function refreshHistory() {
+  const idToken = localStorage.getItem(TOKEN_KEY);
+  if (!idToken) return;
+
+  const btn = document.getElementById('refreshHistoryBtn');
+  btn.disabled = true;
+  btn.textContent = 'Đang tải...';
+
+  try {
+    const res = await postToGAS({ id_token: idToken, action: 'history' });
+    if (!res.ok) {
+      if (res.error_code === 'TOKEN_EXPIRED' || res.error_code === 'UNAUTHORIZED') {
+        handleAuthError(res);
+      }
+      return;
+    }
+    historyList = Array.isArray(res.history) ? res.history : [];
+    renderHistoryList();
+  } catch (err) {
+    alert('Không tải lại được danh sách: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Tải lại';
+  }
+}
+
+async function handleDeleteDoc(docUrl, btn) {
+  if (!confirm('Đưa file Google Docs này vào Thùng rác Drive và xóa khỏi danh sách?')) {
+    return;
+  }
+
+  const idToken = localStorage.getItem(TOKEN_KEY);
+  if (!idToken) {
+    handleAuthError({ error_code: 'TOKEN_EXPIRED', message: 'Phiên đăng nhập đã hết hạn.' });
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Đang xóa...';
+
+  try {
+    const res = await postToGAS({
+      id_token: idToken,
+      action: 'delete_doc',
+      doc_url: docUrl
+    });
+
+    if (!res.ok) {
+      if (res.error_code === 'TOKEN_EXPIRED' || res.error_code === 'UNAUTHORIZED') {
+        handleAuthError(res);
+      } else {
+        alert(res.message || 'Không xóa được tài liệu.');
+        btn.disabled = false;
+        btn.textContent = 'Xóa';
+      }
+      return;
+    }
+
+    historyList = Array.isArray(res.history) ? res.history : [];
+    renderHistoryList();
+  } catch (err) {
+    alert('Lỗi kết nối: ' + err.message);
+    btn.disabled = false;
+    btn.textContent = 'Xóa';
+  }
+}
+
+// ==========================================
+// HÀM DÙNG CHUNG
+// ==========================================
 async function postToGAS(payload) {
   const response = await fetch(API_URL, {
     method: 'POST',
