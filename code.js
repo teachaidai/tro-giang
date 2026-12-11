@@ -7,6 +7,7 @@ const TOKEN_KEY = 'ai_teacher_id_token';
 let vocabularyList = [];
 let templatesList = [];
 let historyList = [];
+let adminUsersList = [];
 
 let currentFeature = 'lesson_plan';
 let currentHistoryFilter = '';
@@ -93,6 +94,15 @@ async function verifyAndLoadApp(idToken) {
     updateFeatureUI();
     renderHistoryList();
 
+    const isAdmin = res.user && String(res.user.role || '').toLowerCase() === 'admin';
+    document.getElementById('tabBtnAdmin').classList.toggle('hidden', !isAdmin);
+    document.querySelector('.main-tabs').classList.toggle('has-admin', isAdmin);
+    adminUsersList = isAdmin && Array.isArray(res.users) ? res.users : [];
+    if (isAdmin) {
+      renderAdminUsers();
+    }
+    switchMainTab('compose');
+    
     hideEl('loginSection');
     showEl('appSection');
   } catch (err) {
@@ -108,7 +118,11 @@ function bindUIEvents() {
   document.getElementById('tabBtnHistory').addEventListener('click', function () {
     switchMainTab('history');
   });
-
+  document.getElementById('tabBtnAdmin').addEventListener('click', function () {
+    switchMainTab('admin');
+  });
+  document.getElementById('saveSyncAdminBtn').addEventListener('click', handleAdminSaveSync);
+  document.getElementById('addTeacherBtn').addEventListener('click', handleAddTeacher);
   // Chọn 5 tính năng
   document.querySelectorAll('#featurePills .feature-pill').forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -170,11 +184,13 @@ function bindUIEvents() {
 }
 
 function switchMainTab(tabName) {
-  const isCompose = tabName === 'compose';
-  document.getElementById('tabBtnCompose').classList.toggle('active', isCompose);
-  document.getElementById('tabBtnHistory').classList.toggle('active', !isCompose);
-  document.getElementById('tabCompose').classList.toggle('hidden', !isCompose);
-  document.getElementById('tabHistory').classList.toggle('hidden', isCompose);
+  document.getElementById('tabBtnCompose').classList.toggle('active', tabName === 'compose');
+  document.getElementById('tabBtnHistory').classList.toggle('active', tabName === 'history');
+  document.getElementById('tabBtnAdmin').classList.toggle('active', tabName === 'admin');
+
+  document.getElementById('tabCompose').classList.toggle('hidden', tabName !== 'compose');
+  document.getElementById('tabHistory').classList.toggle('hidden', tabName !== 'history');
+  document.getElementById('tabAdmin').classList.toggle('hidden', tabName !== 'admin');
 }
 
 function updateFeatureUI() {
@@ -737,4 +753,169 @@ function showEl(id) {
 
 function hideEl(id) {
   document.getElementById(id).classList.add('hidden');
+}
+
+// ==========================================
+// TAB 3: QUẢN TRỊ (CHỈ ADMIN)
+// ==========================================
+function renderAdminUsers() {
+  const container = document.getElementById('adminUsersList');
+  container.innerHTML = '';
+
+  adminUsersList.forEach(function (u) {
+    const card = document.createElement('div');
+    card.className = 'admin-user-card';
+
+    if (u.role === 'admin') {
+      card.innerHTML = '';
+      const strong = document.createElement('strong');
+      strong.textContent = (u.name || 'Admin') + ' (' + u.email + ')';
+      const note = document.createElement('div');
+      note.style.fontSize = '12px';
+      note.style.color = '#6b7280';
+      note.textContent = 'Tài khoản Quản trị viên (giữ nguyên để tránh tự khóa).';
+      card.appendChild(strong);
+      card.appendChild(note);
+      container.appendChild(card);
+      return;
+    }
+
+    card.setAttribute('data-row', u.row);
+
+    const lblName = document.createElement('label');
+    lblName.textContent = 'Tên giáo viên (Dòng ' + u.row + ')';
+    const inpName = document.createElement('input');
+    inpName.type = 'text';
+    inpName.className = 'adm-name';
+    inpName.value = u.name || '';
+
+    const lblEmail = document.createElement('label');
+    lblEmail.textContent = 'Gmail đăng nhập';
+    const inpEmail = document.createElement('input');
+    inpEmail.type = 'text';
+    inpEmail.className = 'adm-email';
+    inpEmail.value = u.email || '';
+
+    const chkWrap = document.createElement('label');
+    chkWrap.className = 'checkbox-row';
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.className = 'adm-active';
+    chk.checked = Boolean(u.active);
+    const chkText = document.createElement('span');
+    chkText.textContent = 'Đang hoạt động (Active)';
+
+    chkWrap.appendChild(chk);
+    chkWrap.appendChild(chkText);
+
+    card.appendChild(lblName);
+    card.appendChild(inpName);
+    card.appendChild(lblEmail);
+    card.appendChild(inpEmail);
+    card.appendChild(chkWrap);
+    container.appendChild(card);
+  });
+}
+
+async function handleAdminSaveSync() {
+  const idToken = localStorage.getItem(TOKEN_KEY);
+  if (!idToken) {
+    handleAuthError({ error_code: 'TOKEN_EXPIRED', message: 'Phiên đăng nhập đã hết hạn.' });
+    return;
+  }
+
+  const payloadUsers = [];
+  let hasInvalid = false;
+
+  document.querySelectorAll('#adminUsersList .admin-user-card[data-row]').forEach(function (card) {
+    const row = Number(card.getAttribute('data-row'));
+    const name = card.querySelector('.adm-name').value.trim();
+    const email = card.querySelector('.adm-email').value.trim();
+    const active = card.querySelector('.adm-active').checked;
+    if (!email || email.indexOf('@') === -1) {
+      hasInvalid = true;
+    }
+    payloadUsers.push({ row: row, name: name, email: email, active: active });
+  });
+
+  if (hasInvalid) {
+    alert('Có dòng chưa nhập Gmail hợp lệ, vui lòng kiểm tra lại.');
+    return;
+  }
+
+  const btn = document.getElementById('saveSyncAdminBtn');
+  const resBox = document.getElementById('adminSyncResult');
+  btn.disabled = true;
+  btn.textContent = 'Đang lưu & đồng bộ Drive...';
+  resBox.classList.add('hidden');
+
+  try {
+    const res = await postToGAS({
+      id_token: idToken,
+      action: 'admin_save_sync',
+      users: payloadUsers
+    });
+
+    if (!res.ok) {
+      alert(res.message || 'Không đồng bộ được.');
+      return;
+    }
+
+    adminUsersList = Array.isArray(res.users) ? res.users : adminUsersList;
+    renderAdminUsers();
+    resBox.textContent = res.summary || 'Đồng bộ thành công!';
+    resBox.classList.remove('hidden');
+  } catch (err) {
+    alert('Lỗi kết nối: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Lưu & Đồng bộ quyền Drive';
+  }
+}
+
+async function handleAddTeacher() {
+  const name = document.getElementById('newTeacherName').value.trim();
+  const email = document.getElementById('newTeacherEmail').value.trim();
+  if (!name || !email || email.indexOf('@') === -1) {
+    alert('Vui lòng nhập đầy đủ Tên thật và Gmail hợp lệ.');
+    return;
+  }
+
+  const idToken = localStorage.getItem(TOKEN_KEY);
+  if (!idToken) {
+    handleAuthError({ error_code: 'TOKEN_EXPIRED', message: 'Phiên đăng nhập đã hết hạn.' });
+    return;
+  }
+
+  const btn = document.getElementById('addTeacherBtn');
+  const resBox = document.getElementById('adminSyncResult');
+  btn.disabled = true;
+  btn.textContent = 'Đang tạo Folder, Sheet & Cấp quyền...';
+  resBox.classList.add('hidden');
+
+  try {
+    const res = await postToGAS({
+      id_token: idToken,
+      action: 'admin_add_teacher',
+      name: name,
+      email: email
+    });
+
+    if (!res.ok) {
+      alert(res.message || 'Không thêm được giáo viên.');
+      return;
+    }
+
+    document.getElementById('newTeacherName').value = '';
+    document.getElementById('newTeacherEmail').value = '';
+    adminUsersList = Array.isArray(res.users) ? res.users : adminUsersList;
+    renderAdminUsers();
+    resBox.textContent = res.summary || 'Đã thêm giáo viên thành công!';
+    resBox.classList.remove('hidden');
+  } catch (err) {
+    alert('Lỗi kết nối: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '+ Tạo Folder, Sheet & Cấp quyền';
+  }
 }
